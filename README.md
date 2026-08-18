@@ -219,7 +219,7 @@ tip değiştirdiğinizde seçiminiz korunur.
 Gözler donuk değil. Sürekli küçük kaymalar yapar, rastgele aralıklarla kırpar
 (bazen çift kırpar), kapaklar ve kaşlar üstel yumuşatmayla hareket eder.
 
-<video controls src="demo.mp4" title="Demo Video"></video>
+<video controls src="assets/demo.mp4" title="Demo Video"></video>
 
 Ayrıntılar:
 
