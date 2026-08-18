@@ -3,21 +3,21 @@
 """
 \U0001F441\uFE0F  TERMINAL EYES  \U0001F441\uFE0F   v2.0
 
-Iki detayli goz. Fareyi ANLIK takip eder, kirpisir, kaslarini kaldirir.
-Harici paket gerekmez. Python 3.7+
+Two detailed eyes. They track the mouse INSTANTLY, blink, and raise brows.
+No external packages required. Python 3.7+
 
-DESTEKLENEN TERMINALLER
+SUPPORTED TERMINALS
   Windows : cmd.exe, PowerShell (conhost), Windows Terminal, ConEmu/Cmder,
-            Git Bash / MSYS2 / Cygwin (mintty), VS Code terminali
+            Git Bash / MSYS2 / Cygwin (mintty), VS Code terminal
   macOS   : Terminal.app, iTerm2, kitty, WezTerm, Alacritty
   Linux   : GNOME Terminal, Konsole, xfce4-terminal, xterm, urxvt, foot,
-            Alacritty, kitty, WezTerm, Linux konsolu (framebuffer)
-  Diger   : tmux, screen, SSH oturumlari, VS Code, JetBrains
+            Alacritty, kitty, WezTerm, Linux console (framebuffer)
+  Other   : tmux, screen, SSH sessions, VS Code, JetBrains
 
-KULLANIM
-  python eyes.py                 # otomatik: terminale en uygun mod
-  python eyes.py --help          # tum secenekler
-  python eyes.py --diag          # terminal teshisi
+USAGE
+  python eyes.py                 # auto: the best mode for this terminal
+  python eyes.py --help          # all options
+  python eyes.py --diag          # terminal diagnostics
 """
 
 import atexit
@@ -42,43 +42,49 @@ IS_WIN = os.name == "nt"
 USAGE = """\
 \U0001F441  TERMINAL EYES v{v}
 
-  python eyes.py [secenekler]
+  python eyes.py [options]
 
-GORUNUM
-  --braille          Braille modu (hucre basina 2x4 nokta) - en detayli
-  --blocks           Yarim blok modu (block glyphs) - cmd/PowerShell icin ideal
-  --ascii            Duz ASCII modu - kesinlikle her yerde calisir
-  --stack            Gozleri ust uste diz
-  --side             Gozleri yan yana diz (zorla)
-  --size N           Goz genisligi (hucre). auto|small|normal|big veya sayi
-  --color [ad]       Renkli iris: green blue brown hazel amber cyan
+APPEARANCE
+  --braille          Braille mode (2x4 dots per cell) - the most detailed
+  --blocks           Half-block mode (block glyphs) - ideal for cmd/PowerShell
+  --ascii            Plain ASCII mode - works absolutely everywhere
+  --stack            Stack the eyes vertically
+  --side             Place the eyes side by side (forced)
+  --size N           Eye width (cells). auto|small|normal|big or a number
+  --type <name>      Eye type: human owl cat dragon anime cute pixel
+                     robot alien sleepy angry   (details: --list-types)
+  --color [name]     Colored iris: green blue brown hazel amber cyan
                      purple pink red gray ice fire
-  --no-color         Rengi kapat            --truecolor  24-bit rengi zorla
+  --no-color         Turn color off         --truecolor  force 24-bit color
 
-DAVRANIS
-  --fps N            Kare hizi siniri (varsayilan 60)
-  --no-mouse         Fare takibi kapali; gozler kendiliginden gezinir
-  --calm | --wild    Bakis hareketliligi
-  --no-alt           Alternatif ekran tamponunu kullanma
+BEHAVIOUR
+  --fps N            Frame rate limit (default 60)
+  --no-mouse         Mouse tracking off; the eyes wander on their own
+  --calm | --wild    Gaze liveliness
+  --no-alt           Do not use the alternate screen buffer
 
-TESHIS
-  --diag             Terminal yeteneklerini yazdir ve cik
-  --once             Tek kare cizip cik (boru hatti / test icin)
-  --bench            Cizim hizini olc ve cik
-  -h, --help         Bu yardim
+DIAGNOSTICS
+  --list-types       List the eye types and exit
+  --diag             Print terminal capabilities and exit
+  --once             Draw a single frame and exit (for pipes / tests)
+  --bench            Measure drawing speed and exit
+  -h, --help         This help
 
-TUSLAR
-  q / e    sol / sag kasi kaldir     (Windows konsolu: basili tut)
-  a / d    sol / sag gozu kapat
-  w        iki kas birden            s   iki goz birden
-  space    bilerek kirp              c   renk temasini degistir
-  m        fare takibini ac / kapat  r   modu degistir (braille/blok/ascii)
-  +  /  -  gozleri buyut / kucult
-  ESC veya Ctrl+C ile cikis
+KEYS
+  q / e    raise left / right brow   (Windows console: hold the key)
+  a / d    close left / right eye
+  w        both brows                s   both eyes
+  space    blink on purpose          c   change the color theme
+  m        toggle mouse tracking     r   change mode (braille/blocks/ascii)
+  t        switch to the next eye type
+  +  /  -  make the eyes bigger / smaller
+  Quit with ESC or Ctrl+C
 
-ORNEKLER
-  python eyes.py --color amber            # kehribar iris
-  python eyes.py --blocks --no-color      # eski cmd icin en guvenli
+EXAMPLES
+  python eyes.py --type cat               # cat eye (vertical slit pupil)
+  python eyes.py --type robot --blocks    # robot, ideal for legacy cmd
+  python eyes.py --color amber            # amber iris
+  python eyes.py --blocks --no-color      # safest for legacy cmd
   python eyes.py --ascii --no-mouse       # SSH / dumb terminal
 """.format(v=VERSION)
 
@@ -89,9 +95,10 @@ SIZE_PRESETS = {"tiny": 14, "small": 18, "normal": 26, "big": 34, "huge": 44}
 class Options(object):
     def __init__(self):
         self.mode = None          # "braille" | "blocks" | "ascii" | None(auto)
+        self.etype = None         # eye type name | None(default: human)
         self.plan = None          # "side" | "stack" | None(auto)
         self.size = None          # int | None(auto)
-        self.color_name = None    # tema adi
+        self.color_name = None    # theme name
         self.color_mode = None    # "off" | "on" | "truecolor" | None(auto)
         self.fps = 60.0
         self.mouse = True
@@ -101,6 +108,7 @@ class Options(object):
         self.diag = False
         self.bench = False
         self.help = False
+        self.list_types = False
         self.unknown = []
 
 
@@ -150,6 +158,11 @@ def parse_args(argv):
             o.jitter = 0.35
         elif a == "--wild":
             o.jitter = 2.0
+        elif a in ("--type", "--eye", "--eyes"):
+            v, i = peek_value(i, inline)
+            o.etype = (v or "").lower() or None
+        elif a in ("--list-types", "--types"):
+            o.list_types = True
         elif a == "--color":
             v, i = peek_value(i, inline)
             o.color_name = (v or "green").lower()
@@ -176,7 +189,7 @@ def parse_args(argv):
             o.unknown.append(a)
         i += 1
 
-    # Ortam degiskenleri (yaygin standartlar)
+    # Environment variables (common standards)
     if os.environ.get("NO_COLOR") is not None and o.color_mode is None:
         o.color_mode = "off"
     env_theme = os.environ.get("EYES_COLOR")
@@ -186,21 +199,24 @@ def parse_args(argv):
             o.color_mode = "on"
     if os.environ.get("EYES_MODE") in ("braille", "blocks", "ascii") and o.mode is None:
         o.mode = os.environ["EYES_MODE"]
+    env_type = os.environ.get("EYES_TYPE")
+    if env_type and o.etype is None:
+        o.etype = env_type.lower()
     return o
 
 
 # ============================================================================
-#  Windows konsol katmani (ctypes)
+#  Windows console layer (ctypes)
 # ============================================================================
 
 STD_INPUT, STD_OUTPUT = -10, -11
 
-# Cikis modu bayraklari
+# Output mode flags
 ENABLE_PROCESSED_OUTPUT = 0x0001
 ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
 DISABLE_NEWLINE_AUTO_RETURN = 0x0008
 
-# Giris modu bayraklari
+# Input mode flags
 ENABLE_PROCESSED_INPUT = 0x0001
 ENABLE_LINE_INPUT = 0x0002
 ENABLE_ECHO_INPUT = 0x0004
@@ -215,7 +231,7 @@ MOUSE_MOVED, MOUSE_WHEELED = 0x0001, 0x0004
 
 
 class Win(object):
-    """Windows konsol API sarmalayicisi. Konsol yoksa ok=False kalir."""
+    """Windows console API wrapper. Stays ok=False when there is no console."""
 
     def __init__(self):
         self.ok = False
@@ -312,15 +328,15 @@ class Win(object):
         self.CSBI = CSBI
         self.INPUT_RECORD = INPUT_RECORD
 
-    # -- cikis ------------------------------------------------------------
+    # -- output -----------------------------------------------------------
     def enable_vt_output(self):
-        """VT islemeyi ac ve GERCEKTEN acildi mi diye geri okuyarak dogrula."""
+        """Enable VT processing, then read it back to confirm it REALLY turned on."""
         if not self.has_out_console:
             return False
         ctypes = self.ctypes
         want = self.old_out_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING
         if not self.k32.SetConsoleMode(self.hout, want):
-            # DISABLE_NEWLINE_AUTO_RETURN olmadan tekrar dene
+            # retry without DISABLE_NEWLINE_AUTO_RETURN
             if not self.k32.SetConsoleMode(self.hout, want):
                 return False
         got = ctypes.c_uint32()
@@ -336,10 +352,10 @@ class Win(object):
             self.old_cp = None
 
     def write(self, text):
-        """WriteConsoleW: kod sayfasindan bagimsiz, Unicode guvenli cikis."""
+        """WriteConsoleW: code-page independent, Unicode-safe output."""
         ctypes = self.ctypes
         written = ctypes.c_uint32()
-        # 32k'lik parcalar halinde yaz (buyuk yazmalar bazi konsollarda kirilir)
+        # write in 32k chunks (large writes break on some consoles)
         step = 16000
         for k in range(0, len(text), step):
             chunk = text[k:k + step]
@@ -354,7 +370,7 @@ class Win(object):
         return ci
 
     def viewport(self):
-        """(cols, rows, left, top) - gorunur pencere, tampon degil."""
+        """(cols, rows, left, top) - the visible window, not the buffer."""
         ci = self.csbi()
         if ci is None:
             return None
@@ -381,12 +397,13 @@ class Win(object):
     def set_attr(self, attr):
         self.k32.SetConsoleTextAttribute(self.hout, attr)
 
-    # -- giris ------------------------------------------------------------
+    # -- input ------------------------------------------------------------
     def enable_raw_input(self):
-        """Fare + pencere olaylari acilir, QuickEdit kapatilir.
+        """Enable mouse + window events and disable QuickEdit.
 
-        QuickEdit acikken konsol fare olaylarini uygulamaya HIC vermez;
-        bu yuzden ENABLE_EXTENDED_FLAGS ile birlikte kapatmak sart.
+        While QuickEdit is on the console NEVER forwards mouse events to the
+        application, so it must be turned off together with
+        ENABLE_EXTENDED_FLAGS.
         """
         if not self.has_in_console:
             return False
@@ -406,7 +423,7 @@ class Win(object):
             pass
 
     def cursor_pos_cells(self, cols, rows):
-        """Yedek yol: global fare imlecini terminal hucresine esle."""
+        """Fallback: map the global mouse cursor onto a terminal cell."""
         try:
             ctypes, wintypes = self.ctypes, self.wintypes
             pt = wintypes.POINT()
@@ -435,7 +452,7 @@ WIN = Win() if IS_WIN else None
 
 
 # ============================================================================
-#  Terminal yetenek teshisi
+#  Terminal capability detection
 # ============================================================================
 
 def _isatty(stream):
@@ -446,7 +463,7 @@ def _isatty(stream):
 
 
 def terminal_size(default=(80, 24)):
-    """Gercek gorunur boyut. Windows'ta tampon degil PENCERE olculur."""
+    """Real visible size. On Windows the WINDOW is measured, not the buffer."""
     if IS_WIN and WIN and WIN.ok and WIN.has_out_console:
         vp = WIN.viewport()
         if vp and vp[0] > 1 and vp[1] > 1:
@@ -492,17 +509,17 @@ def detect_caps(opts):
     c = Caps()
     dumb = c.term in ("dumb", "") and not IS_WIN and not c.stdout_tty
 
-    # ---- VT / ANSI destegi
+    # ---- VT / ANSI support
     if IS_WIN and c.win_console:
         c.vt = WIN.enable_vt_output()
         WIN.set_utf8()
         c.legacy_conhost = not c.vt
         if not c.vt:
-            c.notes.append("VT yok -> dogrudan konsol API'si kullanilacak")
+            c.notes.append("no VT -> using the console API directly")
     else:
         c.vt = c.stdout_tty and not dumb
 
-    # ---- renk derinligi
+    # ---- color depth
     if opts.color_mode == "off":
         c.colors = 0
     elif not c.vt and not c.legacy_conhost:
@@ -520,18 +537,18 @@ def detect_caps(opts):
     else:
         c.colors = 0
     if opts.color_mode is None and c.colors:
-        # renk istenmediyse sadece gri tonlari kullan (iris temasi kapali)
+        # no color requested: use grayscale only (iris theme off)
         pass
 
-    # ---- Unicode / glyph destegi
+    # ---- Unicode / glyph support
     if IS_WIN and c.win_console:
-        # WriteConsoleW kullaniyoruz: kod sayfasi sorun degil.
-        # Ama conhost varsayilan yazi tipleri (Consolas/Lucida) BRAILLE icermez.
+        # We use WriteConsoleW, so the code page is not a problem.
+        # But the default conhost fonts (Consolas/Lucida) contain NO BRAILLE.
         c.unicode = True
-        c.blocks = True                     # block glyphs CP437'de bile var
+        c.blocks = True                     # block glyphs exist even in CP437
         c.braille = bool(c.wt or os.environ.get("WT_PROFILE_ID"))
         if not c.braille:
-            c.notes.append("conhost yazi tipi braille icermeyebilir -> blok modu")
+            c.notes.append("conhost font may lack braille -> block mode")
     else:
         enc = (getattr(sys.stdout, "encoding", None) or "utf-8").lower()
         try:
@@ -542,9 +559,9 @@ def detect_caps(opts):
         c.blocks = c.unicode
         c.braille = c.unicode and c.term not in ("linux", "dumb")
         if c.term == "linux":
-            c.notes.append("Linux konsolu: braille yok -> blok modu")
+            c.notes.append("Linux console: no braille -> block mode")
 
-    # ---- fare
+    # ---- mouse
     if not opts.mouse:
         c.mouse = False
     elif IS_WIN and c.win_input:
@@ -554,14 +571,18 @@ def detect_caps(opts):
     else:
         c.mouse = False
         if opts.mouse:
-            c.notes.append("fare olaylari yok -> gozler kendiliginden gezinir")
+            c.notes.append("no mouse events -> the eyes wander on their own")
 
-    # ---- kullanici hatalarini sessizce yutma
+    # ---- never swallow user mistakes silently
     if opts.unknown:
-        c.notes.append("bilinmeyen secenek yoksayildi: " + " ".join(opts.unknown))
+        c.notes.append("unknown option ignored: " + " ".join(opts.unknown))
     if opts.color_name and opts.color_name not in IRIS_THEMES:
-        c.notes.append("bilinmeyen renk '%s' -> green kullanilacak" % opts.color_name)
+        c.notes.append("unknown color '%s' -> using green" % opts.color_name)
         opts.color_name = "green"
+    if opts.etype and opts.etype not in EYE_TYPES:
+        c.notes.append("unknown eye type '%s' -> using %s"
+                       % (opts.etype, DEFAULT_TYPE))
+        opts.etype = DEFAULT_TYPE
     return c
 
 
@@ -588,10 +609,10 @@ def pick_mode(opts, caps):
 
 
 # ============================================================================
-#  Renk
+#  Color
 # ============================================================================
 
-# Bolge kodlari (hem yogunluk hem renk icin kullanilir)
+# Zone codes (used for both density and color)
 Z_OUT, Z_HALO, Z_LID, Z_SHADOW, Z_SCLERA = 0, 1, 2, 3, 4
 Z_IRIS, Z_IRIS_EDGE, Z_RING, Z_PUPIL, Z_GLINT = 5, 6, 7, 8, 9
 Z_BLINK, Z_BROW = 10, 11
@@ -619,7 +640,7 @@ def _mix(a, b, t):
 
 
 def zone_palette(theme_name):
-    """Bolge -> RGB haritasi."""
+    """Zone -> RGB map."""
     iris = IRIS_THEMES.get(theme_name, IRIS_THEMES["green"])
     dark = _mix(iris, (0, 0, 0), 0.55)
     light = _mix(iris, (255, 255, 255), 0.30)
@@ -640,7 +661,7 @@ def zone_palette(theme_name):
 
 
 def rgb_to_256(r, g, b):
-    """RGB -> xterm-256 indeksi (gri rampasi dahil)."""
+    """RGB -> xterm-256 index (including the gray ramp)."""
     if abs(r - g) < 12 and abs(g - b) < 12 and abs(r - b) < 12:
         if r < 8:
             return 16
@@ -651,7 +672,7 @@ def rgb_to_256(r, g, b):
     return 16 + 36 * q(r) + 6 * q(g) + q(b)
 
 
-# Windows conhost 16-renk oznitelikleri (FOREGROUND_* bayraklari)
+# Windows conhost 16-color attributes (FOREGROUND_* flags)
 W_BLUE, W_GREEN, W_RED, W_INT = 0x01, 0x02, 0x04, 0x08
 
 
@@ -673,7 +694,7 @@ def rgb_to_win16(r, g, b):
 
 
 def rgb_to_basic16(r, g, b):
-    """RGB -> (kirmizi, yesil, mavi, parlak) bit demeti."""
+    """RGB -> (red, green, blue, bright) bit tuple."""
     mx = max(r, g, b)
     if mx < 45:
         return (0, 0, 0, 0)
@@ -687,18 +708,18 @@ def rgb_to_basic16(r, g, b):
 
 
 def rgb_to_ansi16(r, g, b):
-    """RGB -> ANSI 16 renk kacis dizisi (TERM=xterm gibi eski terminaller)."""
+    """RGB -> ANSI 16-color escape sequence (legacy terminals like TERM=xterm)."""
     R, G, B, bright = rgb_to_basic16(r, g, b)
     n = R | (G << 1) | (B << 2)
     return "\x1b[%dm" % ((90 + n) if bright else (30 + n))
 
 
 def build_color_table(colors, theme_name, legacy=False):
-    """Bolge -> hazir kacis dizisi (legacy ise conhost oznitelik sayisi)."""
+    """Zone -> ready-made escape sequence (conhost attribute value when legacy)."""
     if not colors:
         return None
     pal = zone_palette(theme_name)
-    # Rengi olmayan bolgeler icin varsayilan on plan (asla None birakma!)
+    # Default foreground for zones without a color (never leave None!)
     default = 7 if legacy else "\x1b[39m"
     table = [default] * ZONE_COUNT
     for z in range(ZONE_COUNT):
@@ -706,7 +727,7 @@ def build_color_table(colors, theme_name, legacy=False):
         if rgb is None:
             table[z] = default
         elif legacy:
-            # Windows eski konsolu: SetConsoleTextAttribute sayisi
+            # Windows legacy console: SetConsoleTextAttribute value
             table[z] = rgb_to_win16(*rgb)
         elif colors == 16:
             table[z] = rgb_to_ansi16(*rgb)
@@ -718,26 +739,163 @@ def build_color_table(colors, theme_name, legacy=False):
 
 
 # ============================================================================
-#  Geometri + rasterlestirici
+#  Geometry + rasterizer
 # ============================================================================
 
-# Tum sekil sabitleri NORMALIZE edilmistir (yari-genislik/yari-yukseklik orani).
-# Boylece herhangi bir goz boyutunda ve herhangi bir alt-izgara cozunurlugunde
-# (braille 2x4, blok 1x2, ascii 2x4) ayni goz sekli elde edilir.
-SC_RX, SC_RY = 0.977, 0.967        # sklera elipsi
-IR_RX, IR_RY = 0.2885, 0.625       # iris
-PU_RX, PU_RY = 0.100, 0.2167       # goz bebegi
-SH_RX, SH_RY = 0.373, 0.808        # iris cevresi golge
-GL_DX, GL_DY = 0.0846, -0.1875     # parlama noktasi merkezi
-GL_RX, GL_RY = 0.075, 0.080        # parlama noktasi yaricapi
-MAX_OFF = 0.245                    # irisin merkezden azami kaymasi
-E_HALO, E_LID, E_SHADOW = 1.10, 0.925, 0.72
-ASPECT = 0.4615                    # eye_h / eye_w (hucre orani ~1:2 varsayimi)
+# Every shape constant is NORMALIZED (a ratio of half-width / half-height),
+# so the exact same eye shape is produced at any eye size and at any sub-grid
+# resolution (braille 2x4, blocks 1x2, ascii 2x4).
+ASPECT = 0.4615                    # default eye_h / eye_w ratio
+
+
+class EyeType(object):
+    """Every shape parameter of a single eye type.
+
+    All radii are NORMALIZED (1.0 = half the eye width/height), so the very
+    same shape is produced at any size and in any drawing mode.
+
+    sc_*  sclera (outer eye)    ir_*  iris     pu_*  pupil
+    sh_*  shadow around iris    gl_*  glint    br_*  brow
+    *_pow superellipse exponent: 2 = ellipse, <2 = almond, >2 = square/box
+    """
+
+    DEFAULTS = dict(
+        theme=None,                       # suggested color theme
+        aspect=0.4615,                    # eye height / width
+        sc_rx=0.977, sc_ry=0.967, sc_pow=2.0, sc_tilt=0.0,
+        ir_rx=0.2885, ir_ry=0.625, ir_pow=2.0, ir_edge=0.81,
+        pu_rx=0.100, pu_ry=0.2167, pu_pow=2.0, pu_hollow=0.0,
+        sh_rx=0.373, sh_ry=0.808,
+        gl_dx=0.0846, gl_dy=-0.1875, gl_rx=0.075, gl_ry=0.080, gl2=None,
+        max_off=0.245, e_lid=0.925, e_shadow=0.72, e_halo=1.10,
+        lid_rest=0.0,                     # permanently half-closed (sleepy)
+        br_slope=0.15, br_curve=-0.10, br_thick=0.09, br_show=True,
+    )
+
+    __slots__ = ("name", "label") + tuple(DEFAULTS)
+
+    def __init__(self, name, label, **kw):
+        self.name = name
+        self.label = label
+        bad = set(kw) - set(self.DEFAULTS)
+        if bad:
+            raise ValueError("invalid eye type field: %s" % ", ".join(sorted(bad)))
+        for k, v in self.DEFAULTS.items():
+            setattr(self, k, kw.get(k, v))
+
+
+EYE_TYPES = OrderedDict()
+
+
+def _et(name, label, **kw):
+    EYE_TYPES[name] = EyeType(name, label, **kw)
+
+
+# --- realistic ----------------------------------------------------------
+_et("human", "Realistic human eye")
+
+_et("owl", "Owl: huge and round, wide iris",
+    theme="amber", aspect=0.70,
+    sc_rx=0.97, sc_ry=0.97,
+    ir_rx=0.74, ir_ry=0.84, ir_edge=0.90,
+    pu_rx=0.32, pu_ry=0.38,
+    sh_rx=0.82, sh_ry=0.92,
+    gl_dx=-0.20, gl_dy=-0.34, gl_rx=0.10, gl_ry=0.11,
+    max_off=0.13, br_slope=0.05, br_curve=-0.05, br_thick=0.10)
+
+_et("cat", "Cat: vertical slit pupil, almond sclera",
+    theme="amber", aspect=0.44,
+    sc_rx=0.99, sc_ry=0.95, sc_pow=1.55,
+    ir_rx=0.50, ir_ry=0.82, ir_edge=0.85,
+    pu_rx=0.085, pu_ry=0.66, pu_pow=1.25,
+    sh_rx=0.58, sh_ry=0.90,
+    gl_dx=0.17, gl_dy=-0.30, gl_rx=0.075, gl_ry=0.09,
+    max_off=0.20, br_slope=0.22, br_curve=-0.06, br_thick=0.075)
+
+_et("dragon", "Dragon: tilted, thin slit, furious",
+    theme="fire", aspect=0.34,
+    sc_rx=0.99, sc_ry=0.93, sc_pow=1.35, sc_tilt=0.16,
+    ir_rx=0.44, ir_ry=0.88, ir_edge=0.83,
+    pu_rx=0.075, pu_ry=0.74, pu_pow=1.15,
+    sh_rx=0.54, sh_ry=0.95,
+    gl_dx=0.16, gl_dy=-0.34, gl_rx=0.065, gl_ry=0.09,
+    max_off=0.22, br_slope=-0.30, br_curve=0.05, br_thick=0.105)
+
+# --- cartoon / game ------------------------------------------------------
+_et("anime", "Anime: big iris, double glint",
+    theme="blue", aspect=0.60,
+    sc_rx=0.95, sc_ry=0.985, sc_pow=2.3,
+    ir_rx=0.60, ir_ry=0.80, ir_edge=0.87,
+    pu_rx=0.25, pu_ry=0.33,
+    sh_rx=0.68, sh_ry=0.92,
+    gl_dx=-0.21, gl_dy=-0.33, gl_rx=0.155, gl_ry=0.18,
+    gl2=(0.24, 0.26, 0.09, 0.11),
+    max_off=0.16, br_slope=0.12, br_curve=-0.20, br_thick=0.075)
+
+_et("cute", "Cute: enormous pupil, large glints",
+    theme="pink", aspect=0.64,
+    sc_rx=0.93, sc_ry=0.98, sc_pow=2.2,
+    ir_rx=0.68, ir_ry=0.86, ir_edge=0.89,
+    pu_rx=0.42, pu_ry=0.56,
+    sh_rx=0.76, sh_ry=0.94,
+    gl_dx=-0.23, gl_dy=-0.35, gl_rx=0.19, gl_ry=0.21,
+    gl2=(0.23, 0.29, 0.12, 0.14),
+    max_off=0.14, br_slope=0.08, br_curve=-0.26, br_thick=0.07)
+
+_et("pixel", "Retro pixel: everything is square",
+    theme="green", aspect=0.46,
+    sc_rx=0.95, sc_ry=0.93, sc_pow=7.0,
+    ir_rx=0.52, ir_ry=0.78, ir_pow=7.0, ir_edge=0.86,
+    pu_rx=0.24, pu_ry=0.40, pu_pow=7.0,
+    sh_rx=0.64, sh_ry=0.88,
+    gl_dx=-0.20, gl_dy=-0.34, gl_rx=0.09, gl_ry=0.13,
+    max_off=0.20, br_slope=0.0, br_curve=0.0, br_thick=0.13)
+
+# --- tech / space --------------------------------------------------------
+_et("robot", "Robot: boxy body, diaphragm ring",
+    theme="cyan", aspect=0.44,
+    sc_rx=0.97, sc_ry=0.95, sc_pow=4.5,
+    ir_rx=0.56, ir_ry=0.86, ir_pow=3.0, ir_edge=0.80,
+    pu_rx=0.32, pu_ry=0.52, pu_pow=3.0, pu_hollow=0.52,
+    sh_rx=0.66, sh_ry=0.93,
+    gl_rx=0.0, gl_ry=0.0,
+    max_off=0.18, e_lid=0.90,
+    br_slope=0.0, br_curve=0.0, br_thick=0.16)
+
+_et("alien", "Alien: huge black almond",
+    theme="purple", aspect=0.54,
+    sc_rx=0.98, sc_ry=0.96, sc_pow=1.6, sc_tilt=0.18,
+    ir_rx=0.94, ir_ry=0.96, ir_edge=0.94,
+    pu_rx=0.86, pu_ry=0.90,
+    sh_rx=0.97, sh_ry=0.99,
+    gl_dx=-0.30, gl_dy=-0.42, gl_rx=0.11, gl_ry=0.14,
+    max_off=0.10, e_lid=0.95, br_show=False)
+
+# --- expressions ---------------------------------------------------------
+_et("sleepy", "Sleepy: heavy upper lid",
+    theme="hazel", aspect=0.42,
+    lid_rest=0.34,
+    ir_rx=0.36, ir_ry=0.72,
+    pu_rx=0.12, pu_ry=0.26,
+    max_off=0.18,
+    br_slope=0.05, br_curve=-0.02, br_thick=0.085)
+
+_et("angry", "Angry: sharp almond, furrowed brow",
+    theme="red", aspect=0.40,
+    sc_rx=0.99, sc_ry=0.90, sc_pow=1.7, sc_tilt=-0.20,
+    ir_rx=0.34, ir_ry=0.70,
+    pu_rx=0.10, pu_ry=0.22,
+    sh_rx=0.42, sh_ry=0.86,
+    max_off=0.20,
+    br_slope=-0.46, br_curve=0.06, br_thick=0.115)
+
+TYPE_NAMES = list(EYE_TYPES)
+DEFAULT_TYPE = "human"
 
 RAMP = " .:-=+*#%@"
 BRL_LEFT = (0x01, 0x02, 0x04, 0x40)
 BRL_RIGHT = (0x08, 0x10, 0x20, 0x80)
-BLOCK_CHARS = (" ", "\u2580", "\u2584", "\u2588")   # bos, ust, alt, tam
+BLOCK_CHARS = (" ", "\u2580", "\u2584", "\u2588")   # empty, top, bottom, full
 
 MODE_SUB = {"braille": (2, 4), "blocks": (1, 2), "ascii": (2, 4)}
 
@@ -748,17 +906,19 @@ def _hash01(x, y):
 
 
 class EyeRaster(object):
-    """Tek bir gozu hucre matrisine cevirir.
+    """Turns a single eye into a matrix of cells.
 
-    Hiz icin:
-      * iristen bagimsiz katman (sklera dokusu, kapak, golge) BIR KEZ hesaplanir
-      * her karede sadece iris kutusu ve kirpma bandi yeniden hesaplanir
-      * sonuclar nicelenmis bakis konumuna gore LRU onbellekte tutulur
+    For speed:
+      * the iris-independent layer (sclera texture, lid, shadow) is computed ONCE
+      * every frame only recomputes the iris box and the blink band
+      * results are kept in an LRU cache keyed by the quantized gaze position
     """
 
     CACHE_MAX = 384
 
-    def __init__(self, eye_w, eye_h, brow_h, mode, colored):
+    def __init__(self, eye_w, eye_h, brow_h, mode, colored, etype=None):
+        t = etype or EYE_TYPES[DEFAULT_TYPE]
+        self.t = t
         self.eye_w, self.eye_h, self.brow_h = eye_w, eye_h, brow_h
         self.mode = mode
         self.colored = colored
@@ -766,49 +926,73 @@ class EyeRaster(object):
         self.dw, self.dh = eye_w * self.sx, eye_h * self.sy
         self.cx, self.cy = self.dw / 2.0, self.dh / 2.0
         self.hx, self.hy = self.dw / 2.0, self.dh / 2.0
-        self.max_off_x = MAX_OFF * self.hx
-        self.max_off_y = MAX_OFF * self.hy
-        # Kapak/golge bantlarini cozunurluge gore olcekle: kucuk gozlerde ve
-        # dusuk cozunurluklu kiplerde (blok/ascii) cizgi kopmasin.
+        self.max_off_x = t.max_off * self.hx
+        self.max_off_y = t.max_off * self.hy
+        # Scale the lid/shadow bands with the resolution so that the lines do not
+        # break on small eyes or in low-resolution modes (blocks/ascii).
         ref = max(8.0, (self.hx + self.hy) / 2.0)
-        self.e_lid = max(0.78, 1.0 - (1.0 - E_LID) * (25.0 / ref))
+        self.e_lid = max(0.78, 1.0 - (1.0 - t.e_lid) * (25.0 / ref))
         self.e_shadow = min(self.e_lid - 0.06,
-                            1.0 - (1.0 - E_SHADOW) * (25.0 / ref))
+                            1.0 - (1.0 - t.e_shadow) * (25.0 / ref))
+        # diaphragm aperture (robot) converted to a superellipse value
+        self.hollow_p = (t.pu_hollow ** t.pu_pow) if t.pu_hollow > 0.0 else 0.0
+        gl = []
+        if t.gl_rx > 0.0 and t.gl_ry > 0.0:
+            gl.append((t.gl_dx * self.hx, t.gl_dy * self.hy,
+                       max(0.9, t.gl_rx * self.hx), max(0.9, t.gl_ry * self.hy)))
+        if t.gl2:
+            g = t.gl2
+            gl.append((g[0] * self.hx, g[1] * self.hy,
+                       max(0.8, g[2] * self.hx), max(0.8, g[3] * self.hy)))
+        self.glints = gl
+        self._bases = {}
         self._cache = OrderedDict()
-        self._build_base()
         self._build_brl_table()
 
-    # -- statik katman -----------------------------------------------------
-    def _build_base(self):
+    # -- static layer ------------------------------------------------------
+    def _base(self, flip):
+        """Iris-independent layer. Tilted types build left/right separately."""
+        key = bool(flip) if self.t.sc_tilt else False
+        b = self._bases.get(key)
+        if b is None:
+            b = self._build_base(key)
+            self._bases[key] = b
+        return b
+
+    def _build_base(self, flip):
+        t = self.t
         dw, dh, cx, cy, hx, hy = self.dw, self.dh, self.cx, self.cy, self.hx, self.hy
-        base_d = []
-        base_z = []
-        spans = []
+        rx, ry, p = t.sc_rx, t.sc_ry, t.sc_pow
+        ellipse = p == 2.0
+        tilt = -t.sc_tilt if flip else t.sc_tilt
+        e_lid, e_shadow, e_halo = self.e_lid, self.e_shadow, t.e_halo
+        base_d, base_z, spans = [], [], []
         for fy in range(dh):
-            ny = (fy + 0.5 - cy) / hy
+            ny0 = (fy + 0.5 - cy) / hy
             rowd = bytearray(dw)
             rowz = bytearray(dw)
             lo, hi = dw, -1
-            eyq = (ny / SC_RY) ** 2
             for fx in range(dw):
                 nx = (fx + 0.5 - cx) / hx
-                e = (nx / SC_RX) ** 2 + eyq
+                u = nx / rx
+                v = (ny0 + tilt * nx) / ry
+                if ellipse:
+                    e = u * u + v * v
+                else:
+                    e = abs(u) ** p + abs(v) ** p
                 if e > 1.0:
-                    if e < E_HALO:
+                    if e < e_halo:
                         rowz[fx] = Z_HALO
                         rowd[fx] = 13
-                    else:
-                        rowz[fx] = Z_OUT
-                        rowd[fx] = 0
-                    continue
+                    continue                # Z_OUT == 0, the bytearray is already zeroed
                 if lo > fx:
                     lo = fx
                 if hi < fx:
                     hi = fx
-                if e > self.e_lid:
+                if e > e_lid:
                     rowz[fx] = Z_LID
                     rowd[fx] = 224
-                elif e > self.e_shadow:
+                elif e > e_shadow:
                     rowz[fx] = Z_SHADOW
                     rowd[fx] = 61
                 else:
@@ -817,93 +1001,137 @@ class EyeRaster(object):
             base_d.append(rowd)
             base_z.append(rowz)
             spans.append((lo, hi) if hi >= lo else (0, -1))
-        self.base_d, self.base_z, self.spans = base_d, base_z, spans
 
-        # kirpma icin: her sutunun ust elips sinirini onceden hesapla
-        self.col_top = []
+        # Precompute the top and bottom bound of every column for blinking.
+        # On tilted types these bounds are not symmetric about the center.
+        ytop = [cy] * dw
+        ybot = [cy] * dw
+        inv = 1.0 / p
         for fx in range(dw):
             nx = (fx + 0.5 - cx) / hx
-            v = 1.0 - min(1.0, (nx / SC_RX) ** 2)
-            self.col_top.append(math.sqrt(max(0.0, v)) * SC_RY * hy)
+            k = 1.0 - min(1.0, abs(nx / rx) ** p)
+            if k <= 0.0:
+                continue
+            h = (k ** inv) * ry
+            shift = tilt * nx
+            ytop[fx] = cy + (-h - shift) * hy
+            ybot[fx] = cy + (h - shift) * hy
+        return base_d, base_z, spans, ytop, ybot
 
     def _build_brl_table(self):
         self.brl = [chr(0x2800 + i) for i in range(256)]
 
-    # -- dinamik katman ----------------------------------------------------
-    def _raster_dots(self, ox, oy, lid):
-        """Nokta izgarasini (yogunluk + bolge) uretir."""
+    # -- dynamic layer -----------------------------------------------------
+    def _raster_dots(self, ox, oy, lid, flip):
+        """Produces the dot grid (density + zone)."""
+        t = self.t
         dw, dh, cx, cy, hx, hy = self.dw, self.dh, self.cx, self.cy, self.hx, self.hy
-        dens = [bytearray(r) for r in self.base_d]
-        zone = [bytearray(r) for r in self.base_z]
+        base_d, base_z, spans, ytop, ybot = self._base(flip)
+        dens = [bytearray(r) for r in base_d]
+        zone = [bytearray(r) for r in base_z]
 
         ix, iy = cx + ox, cy + oy
-        irx, iry = IR_RX * hx, IR_RY * hy
-        prx, pry = PU_RX * hx, PU_RY * hy
-        shx, shy = SH_RX * hx, SH_RY * hy
-        glx, gly = ix + GL_DX * hx, iy + GL_DY * hy
-        grx, gry = max(0.9, GL_RX * hx), max(0.9, GL_RY * hy)
+        irx, iry = t.ir_rx * hx, t.ir_ry * hy
+        prx = max(0.4, t.pu_rx * hx)
+        pry = max(0.4, t.pu_ry * hy)
+        shx, shy = t.sh_rx * hx, t.sh_ry * hy
+        ipow, ppow = t.ir_pow, t.pu_pow
+        i2, p2 = ipow == 2.0, ppow == 2.0
+        edge = t.ir_edge
+        hollow = self.hollow_p
 
-        y0 = max(0, int(iy - shy) - 1)
-        y1 = min(dh - 1, int(iy + shy) + 1)
-        x0 = max(0, int(ix - shx) - 1)
-        x1 = min(dw - 1, int(ix + shx) + 1)
+        # The box must cover iris AND shadow (the iris overflows on big-iris types)
+        bx = max(shx, irx) + 1.0
+        by = max(shy, iry) + 1.0
+        y0 = max(0, int(iy - by))
+        y1 = min(dh - 1, int(iy + by))
+        x0 = max(0, int(ix - bx))
+        x1 = min(dw - 1, int(ix + bx))
 
         for fy in range(y0, y1 + 1):
             rz, rd = zone[fy], dens[fy]
             gy = fy + 0.5 - iy
-            iy_q = (gy / iry) ** 2
-            py_q = (gy / pry) ** 2
+            iy_q = (gy / iry) ** 2 if i2 else abs(gy / iry) ** ipow
+            py_q = (gy / pry) ** 2 if p2 else abs(gy / pry) ** ppow
             sy_q = (gy / shy) ** 2
-            gy_q = ((fy + 0.5 - gly) / gry) ** 2
-            if sy_q > 1.0:
+            if iy_q > 1.0 and sy_q > 1.0:
                 continue
             for fx in range(x0, x1 + 1):
                 z = rz[fx]
                 if z != Z_SCLERA and z != Z_SHADOW:
-                    continue                        # kapak/halo/disari korunur
+                    continue                        # lid/halo/outside are preserved
                 gx = fx + 0.5 - ix
-                d = (gx / irx) ** 2 + iy_q
+                d = (gx / irx) ** 2 + iy_q if i2 else abs(gx / irx) ** ipow + iy_q
                 if d < 1.0:
-                    if d > 0.81:                    # iris kenar halkasi
+                    if d > edge:                    # iris edge ring
                         rz[fx] = Z_IRIS_EDGE
                         rd[fx] = 242
                         continue
-                    p = (gx / prx) ** 2 + py_q
-                    if p < 1.0:
-                        if ((fx + 0.5 - glx) / grx) ** 2 + gy_q < 1.0:
-                            rz[fx] = Z_GLINT
-                            rd[fx] = 255 if self.colored else 0
-                        else:
-                            rz[fx] = Z_PUPIL
-                            rd[fx] = 255
+                    pv = (gx / prx) ** 2 + py_q if p2 else abs(gx / prx) ** ppow + py_q
+                    if pv < hollow:                 # diaphragm aperture (robot)
+                        rz[fx] = Z_RING
+                        rd[fx] = 34
                         continue
-                    if p < 1.25:
+                    if pv < 1.0:
+                        rz[fx] = Z_PUPIL
+                        rd[fx] = 255
+                        continue
+                    if hollow <= 0.0 and pv < 1.25:
                         rz[fx] = Z_RING
                         rd[fx] = 89
                         continue
                     rz[fx] = Z_IRIS
                     rd[fx] = int(102 + 64 * (1.0 - math.sqrt(d)) + 31 * _hash01(fx, fy))
                     continue
-                if (gx / shx) ** 2 + sy_q < 1.0:
+                if sy_q <= 1.0 and (gx / shx) ** 2 + sy_q < 1.0:
                     rz[fx] = Z_SHADOW
                     rd[fx] = 61
 
-        # ---- kirpma / goz kapama
-        if lid > 0.001:
-            t = 1.0 - 2.0 * min(1.0, lid)
-            for fx in range(dw):
-                top = self.col_top[fx]
-                if top <= 0.0:
+        # ---- glints (separate pass: no per-dot loop)
+        # The horizontal offset is mirrored on the right eye: the body
+        # (sc_tilt) and the brows are mirrored too, so a fixed glint would
+        # land in different regions on the two eyes (for the tilted dragon
+        # it would sit in the wide part of one eye and the narrow part of
+        # the other).
+        gv = 255 if self.colored else 0
+        gsign = -1.0 if flip else 1.0
+        for gdx, gdy, grx, gry in self.glints:
+            gcx, gcy = ix + gsign * gdx, iy + gdy
+            ga0 = max(0, int(gcx - grx) - 1)
+            ga1 = min(dw - 1, int(gcx + grx) + 1)
+            gb0 = max(0, int(gcy - gry) - 1)
+            gb1 = min(dh - 1, int(gcy + gry) + 1)
+            for fy in range(gb0, gb1 + 1):
+                q = ((fy + 0.5 - gcy) / gry) ** 2
+                if q > 1.0:
                     continue
-                yb = cy - top * t
-                fy_end = min(dh, int(yb))
+                rz, rd = zone[fy], dens[fy]
+                for fx in range(ga0, ga1 + 1):
+                    zz = rz[fx]
+                    if (zz != Z_PUPIL and zz != Z_IRIS
+                            and zz != Z_RING and zz != Z_IRIS_EDGE):
+                        continue
+                    if ((fx + 0.5 - gcx) / grx) ** 2 + q < 1.0:
+                        rz[fx] = Z_GLINT
+                        rd[fx] = gv
+
+        # ---- blink / eyelid closing
+        if t.lid_rest > 0.0:                        # sleepy types stay permanently half-closed
+            lid = t.lid_rest + (1.0 - t.lid_rest) * lid
+        if lid > 0.001:
+            amt = min(1.0, lid)
+            for fx in range(dw):
+                yt, yb = ytop[fx], ybot[fx]
+                if yb <= yt:
+                    continue
+                fy_end = min(dh, int(yt + (yb - yt) * amt))
                 for fy in range(0, fy_end):
                     if zone[fy][fx] != Z_OUT and zone[fy][fx] != Z_HALO:
                         zone[fy][fx] = Z_BLINK
                         dens[fy][fx] = 247
         return dens, zone
 
-    # -- hucre paketleme ---------------------------------------------------
+    # -- cell packing ------------------------------------------------------
     def _pack(self, dens, zone):
         rows = []
         sx, sy, w = self.sx, self.sy, self.eye_w
@@ -965,19 +1193,20 @@ class EyeRaster(object):
             rows.append(row)
         return rows
 
-    # -- kas ---------------------------------------------------------------
+    # -- brow --------------------------------------------------------------
     def brow_rows(self, raise_amt, flip):
-        """Kas bandini cizer. raise_amt 0..1 arasi SUREKLI (alt-hucre yumusak)."""
+        """Draws the brow band. raise_amt is CONTINUOUS 0..1 (sub-cell smooth)."""
         h_cells = self.brow_h
-        if h_cells <= 0:
+        if h_cells <= 0 or not self.t.br_show:
             return []
         sx, sy = self.sx, self.sy
         dh = h_cells * sy
         dw = self.dw
         cx, hx = self.cx, self.hx
-        # Bant icinde SUREKLI dikey konum -> kas kaldirma alt-hucre yumusakliginda
+        # CONTINUOUS vertical position inside the band -> sub-cell smooth brow raise
+        bt = self.t
         centre = 0.74 - 0.52 * raise_amt
-        base_thick = max(0.11, 1.6 / dh)        # ~1.6 nokta kalinlik
+        base_thick = max(bt.br_thick, 1.6 / dh)   # at least ~1.6 dots thick
         sign = -1.0 if flip else 1.0
         dens = [bytearray(dw) for _ in range(dh)]
         for fy in range(dh):
@@ -986,10 +1215,10 @@ class EyeRaster(object):
             for fx in range(dw):
                 nx = (fx + 0.5 - cx) / hx
                 if abs(nx) > 0.94:
-                    continue                      # uclarda kirp
-                # dis uc hafif yukarida (dogal/sakin ifade), ic uc asagida
-                tc = centre + 0.15 * nx * sign - 0.10 * nx * nx
-                thick = base_thick * (1.0 - 0.55 * nx * nx)   # uclara dogru incel
+                    continue                      # clip at the ends
+                # slope + curve come from the eye type (calm, furrowed, flat...)
+                tc = centre + bt.br_slope * nx * sign + bt.br_curve * nx * nx
+                thick = base_thick * (1.0 - 0.55 * nx * nx)   # taper towards the ends
                 if abs(t - tc) < thick:
                     rd[fx] = 230
         zone = [bytearray([Z_BROW]) * dw for _ in range(dh)]
@@ -1004,7 +1233,7 @@ class EyeRaster(object):
         return [[(ch, Z_BROW if ch != " " and ch != BLOCK_CHARS[0] else None)
                  for ch, _ in r] for r in rows]
 
-    # -- onbellekli genel giris -------------------------------------------
+    # -- cached public entry point -----------------------------------------
     def render(self, ox, oy, lid, raise_amt, flip):
         key = (int(round(ox * 2)), int(round(oy * 2)),
                int(round(min(1.0, max(0.0, lid)) * 24)),
@@ -1013,7 +1242,8 @@ class EyeRaster(object):
         if hit is not None:
             self._cache.move_to_end(key)
             return hit
-        dens, zone = self._raster_dots(key[0] / 2.0, key[1] / 2.0, key[2] / 24.0)
+        dens, zone = self._raster_dots(key[0] / 2.0, key[1] / 2.0,
+                                       key[2] / 24.0, flip)
         rows = self.brow_rows(key[3] / 12.0, flip) + self._pack(dens, zone)
         self._cache[key] = rows
         if len(self._cache) > self.CACHE_MAX:
@@ -1026,11 +1256,11 @@ class EyeRaster(object):
 
 
 # ============================================================================
-#  Cikis katmani (VT ve VT'siz Windows konsolu)
+#  Output layer (VT and non-VT Windows console)
 # ============================================================================
 
 class Terminal(object):
-    """Ekrani hazirlar, farki boyar, cikista her seyi eski haline getirir."""
+    """Prepares the screen, paints the diff, restores everything on exit."""
 
     def __init__(self, caps, opts):
         self.caps = caps
@@ -1044,7 +1274,7 @@ class Terminal(object):
         self._entered = False
         self._buf = []
 
-    # -- dusuk seviye yazma -----------------------------------------------
+    # -- low-level write ----------------------------------------------------
     def write(self, s):
         if not s:
             return
@@ -1063,7 +1293,7 @@ class Terminal(object):
             except Exception:
                 pass
 
-    # -- kurulum / geri alma ----------------------------------------------
+    # -- setup / teardown ---------------------------------------------------
     def enter(self):
         if self._entered:
             return
@@ -1080,8 +1310,8 @@ class Terminal(object):
         seq = []
         if self.alt:
             seq.append("\x1b[?1049h")
-        seq.append("\x1b[?25l")        # imleci gizle
-        seq.append("\x1b[2J\x1b[H")    # temizle
+        seq.append("\x1b[?25l")        # hide the cursor
+        seq.append("\x1b[2J\x1b[H")    # clear
         self.write("".join(seq))
         self.flush()
 
@@ -1120,7 +1350,7 @@ class Terminal(object):
             if ci:
                 self._origin = (ci.srWindow.Left, ci.srWindow.Top)
 
-    # -- boyama ------------------------------------------------------------
+    # -- painting -----------------------------------------------------------
     def paint(self, cur, prev, cols, rows):
         if self.legacy:
             self._paint_legacy(cur, prev, cols, rows)
@@ -1201,7 +1431,7 @@ class Terminal(object):
 
 
 class Screen(object):
-    """Cift tamponlu hucre matrisi; sadece DEGISEN hucreler yeniden cizilir."""
+    """Double-buffered cell matrix; only CHANGED cells are redrawn."""
 
     BLANK = (" ", None)
 
@@ -1231,7 +1461,7 @@ class Screen(object):
                 continue
             n = len(r)
             if x >= 0 and x + n <= W:
-                self.cur[ty][x:x + n] = r          # hizli yol
+                self.cur[ty][x:x + n] = r          # fast path
             else:
                 dest = self.cur[ty]
                 for j in range(n):
@@ -1254,12 +1484,12 @@ class Screen(object):
 
 
 # ============================================================================
-#  Girdi
+#  Input
 # ============================================================================
 
-WATCH_KEYS = ("q", "e", "a", "d", "w", "s", "c", "m", "r", " ", "+", "-")
+WATCH_KEYS = ("q", "e", "a", "d", "w", "s", "c", "m", "r", "t", " ", "+", "-")
 VK_MAP = {0x51: "q", 0x45: "e", 0x41: "a", 0x44: "d", 0x57: "w", 0x53: "s",
-          0x43: "c", 0x4D: "m", 0x52: "r", 0x20: " ", 0x1B: "\x1b",
+          0x43: "c", 0x4D: "m", 0x52: "r", 0x54: "t", 0x20: " ", 0x1B: "\x1b",
           0xBB: "+", 0x6B: "+", 0xBD: "-", 0x6D: "-"}
 
 
@@ -1312,8 +1542,8 @@ class NullInput(object):
 
 
 class WindowsConsoleInput(object):
-    """ReadConsoleInputW: cmd, PowerShell ve Windows Terminal'de
-    gercek HUCRE koordinatli fare + gercek tus BAS/BIRAK olaylari."""
+    """ReadConsoleInputW: real CELL-coordinate mouse plus real key
+    DOWN/UP events on cmd, PowerShell and Windows Terminal."""
 
     def __init__(self, state, want_mouse):
         self.state = state
@@ -1383,8 +1613,8 @@ class WindowsConsoleInput(object):
 
 
 class WindowsCursorPoller(object):
-    """Konsol fare olayi hic gelmezse (bazi ConPTY/uzak durumlar) global
-    imleci pencereye esleyerek yine de takip saglar."""
+    """Fallback used when no console mouse event ever arrives (some ConPTY /
+    remote setups): maps the global cursor onto the window to keep tracking."""
 
     def __init__(self, state):
         self.state = state
@@ -1422,9 +1652,9 @@ class WindowsCursorPoller(object):
 
 
 class VTInput(object):
-    """POSIX / mintty: ham stdin okuyucu. Fare (SGR 1006 + X10) ve tuslar
-    TEK bir yerde ayristirilir; boylece iki okuyucu birbirinin verisini
-    yutmaz (v1'deki en buyuk hata buydu)."""
+    """POSIX / mintty: raw stdin reader. Mouse (SGR 1006 + X10) and keys are
+    parsed in ONE single place, so two readers can never swallow each other's
+    data (that was the biggest bug in v1)."""
 
     def __init__(self, state, want_mouse, term):
         self.state = state
@@ -1446,8 +1676,8 @@ class VTInput(object):
             return False
         try:
             self.fd = sys.stdin.fileno()
-            self.old = termios.tcgetattr(self.fd)   # ORIJINALI SAKLA
-            tty.setcbreak(self.fd)                  # ISIG acik -> Ctrl+C calisir
+            self.old = termios.tcgetattr(self.fd)   # KEEP THE ORIGINAL
+            tty.setcbreak(self.fd)                  # ISIG on -> Ctrl+C works
         except Exception:
             return False
         if self.want_mouse:
@@ -1545,14 +1775,14 @@ class VTInput(object):
 
 
 # ============================================================================
-#  Yerlesim
+#  Layout
 # ============================================================================
 
-def _fit(max_w, max_h, cap):
+def _fit(max_w, max_h, cap, et):
     w = min(cap, max_w)
     while w >= 9:
-        h = max(4, int(round(w * ASPECT)))
-        b = max(2, min(4, int(round(h * 0.22))))
+        h = max(4, int(round(w * et.aspect)))
+        b = max(2, min(4, int(round(h * 0.22)))) if et.br_show else 0
         if h + b <= max_h:
             return w, h, b
         w -= 1
@@ -1567,7 +1797,8 @@ class Layout(object):
         self.ok = False
 
 
-def compute_layout(cols, rows, opts):
+def compute_layout(cols, rows, opts, et=None):
+    et = et or EYE_TYPES[DEFAULT_TYPE]
     lay = Layout()
     lay.cols, lay.rows = cols, rows
     hint = 1 if rows >= 10 else 0
@@ -1578,16 +1809,16 @@ def compute_layout(cols, rows, opts):
     side = None
     if want != "stack":
         gap = 3
-        side = _fit((cols - gap - 1) // 2, avail_h, cap)
+        side = _fit((cols - gap - 1) // 2, avail_h, cap, et)
         if side:
             gap = max(2, side[0] // 8)
-            side2 = _fit((cols - gap - 1) // 2, avail_h, cap)
+            side2 = _fit((cols - gap - 1) // 2, avail_h, cap, et)
             if side2:
                 side = side2
 
     stack = None
     if want != "side" and (side is None or want == "stack"):
-        stack = _fit(cols - 1, (avail_h - 1) // 2, cap)
+        stack = _fit(cols - 1, (avail_h - 1) // 2, cap, et)
 
     if want == "stack" and stack:
         chosen, plan = stack, "stack"
@@ -1617,7 +1848,7 @@ def compute_layout(cols, rows, opts):
 
 
 # ============================================================================
-#  Animasyon
+#  Animation
 # ============================================================================
 
 class Eyes(object):
@@ -1639,7 +1870,7 @@ class Eyes(object):
         self.micro = [0.0, 0.0]
         self.next_micro = now
 
-    # -- girdi olaylari ----------------------------------------------------
+    # -- input events -------------------------------------------------------
     def apply_events(self, presses, down, hold_capable):
         for k in presses:
             if k == "a":
@@ -1668,11 +1899,11 @@ class Eyes(object):
         if self.blink_start is None:
             self.blink_start = time.monotonic()
 
-    # -- zaman guncellemesi -------------------------------------------------
+    # -- time step ----------------------------------------------------------
     def update(self, dt, now, raster, centers, mouse):
         changed = False
 
-        # kirpma
+        # blink
         if self.blink_start is None and now >= self.next_blink:
             self.blink_start = now
         if self.blink_start is not None:
@@ -1681,13 +1912,13 @@ class Eyes(object):
                 self.blink = 0.0
                 self.blink_start = None
                 self.next_blink = now + random.uniform(2.2, 6.5)
-                if random.random() < 0.16:          # ara sira cift kirpma
+                if random.random() < 0.16:          # occasional double blink
                     self.next_blink = now + random.uniform(0.18, 0.32)
             else:
                 self.blink = math.sin(p * math.pi)
             changed = True
 
-        # kas + goz kapagi yumusatma
+        # brow + eyelid smoothing
         ka = 1.0 - math.exp(-dt * 14.0)
         kb = 1.0 - math.exp(-dt * 11.0)
         for i in range(2):
@@ -1701,13 +1932,13 @@ class Eyes(object):
                 self.lid[i] += d2
                 changed = True
 
-        # mikro titresim (goz asla tam durmaz -> canli gorunur)
+        # micro jitter (the eye never fully stops -> it looks alive)
         if now >= self.next_micro:
             amp = 0.05 * self.opts.jitter
             self.micro = [random.uniform(-amp, amp), random.uniform(-amp, amp)]
             self.next_micro = now + random.uniform(0.10, 0.35)
 
-        # bakis hedefi
+        # gaze target
         if mouse is None:
             if now >= self.next_wander:
                 ang = random.uniform(0, math.tau)
@@ -1750,16 +1981,16 @@ class Eyes(object):
 
 
 # ============================================================================
-#  Cerceve olusturma
+#  Frame composition
 # ============================================================================
 
-def make_raster(lay, mode, colored, cache={}):
-    key = (lay.eye_w, lay.eye_h, lay.brow_h, mode, colored)
+def make_raster(lay, mode, colored, et, cache={}):
+    key = (lay.eye_w, lay.eye_h, lay.brow_h, mode, colored, et.name)
     r = cache.get(key)
     if r is None:
         if len(cache) > 6:
             cache.clear()
-        r = EyeRaster(lay.eye_w, lay.eye_h, lay.brow_h, mode, colored)
+        r = EyeRaster(lay.eye_w, lay.eye_h, lay.brow_h, mode, colored, et)
         cache[key] = r
     return r
 
@@ -1781,17 +2012,18 @@ def draw(screen, lay, raster, eyes):
     return screen
 
 
-def hint_text(caps, mouse_on, mode, theme):
+def hint_text(caps, mouse_on, mode, theme, etype):
     sep = "\u00b7" if caps.unicode else "|"
-    bits = ["q/e kas", "a/d goz", "space kirp",
-            "c renk:%s" % (theme or "yok"),
-            "m fare:%s" % ("acik" if mouse_on else "kapali"),
-            "r mod:%s" % mode, "ESC cikis"]
+    bits = ["q/e brow", "a/d eye", "space blink",
+            "t type:%s" % etype.name,
+            "c color:%s" % (theme or "none"),
+            "m mouse:%s" % ("on" if mouse_on else "off"),
+            "r mode:%s" % mode, "ESC quit"]
     return (" %s " % sep).join(bits)
 
 
 # ============================================================================
-#  Ana dongu
+#  Main loop
 # ============================================================================
 
 class App(object):
@@ -1799,9 +2031,12 @@ class App(object):
         self.opts = opts
         self.caps = detect_caps(opts)
         self.mode = pick_mode(opts, self.caps)
+        self.etype = EYE_TYPES.get(opts.etype or DEFAULT_TYPE,
+                                   EYE_TYPES[DEFAULT_TYPE])
+        self.theme_pinned = opts.color_name is not None
         self.theme = opts.color_name
         if self.caps.colors and self.theme is None and opts.color_mode in ("on", "truecolor"):
-            self.theme = "green"
+            self.theme = self.etype.theme or "green"
         self.colored = bool(self.caps.colors and self.theme)
         self.term = Terminal(self.caps, opts)
         self.term.color_table = build_color_table(
@@ -1814,7 +2049,7 @@ class App(object):
         self.mouse_on = self.caps.mouse
         self._closed = False
 
-    # -- yasam dongusu -----------------------------------------------------
+    # -- lifecycle -----------------------------------------------------------
     def setup(self):
         self.term.enter()
         atexit.register(self.teardown)
@@ -1871,7 +2106,7 @@ class App(object):
         self.state.resized = True
         self.state.wake.set()
 
-    # -- tuslara tepki -----------------------------------------------------
+    # -- key handling ---------------------------------------------------------
     def _global_keys(self, presses):
         redraw = False
         for k in presses:
@@ -1897,6 +2132,16 @@ class App(object):
                         self.state.mouse = None
                         self.state.mouse_seen = False
                 redraw = True
+            elif k == "t":
+                j = (TYPE_NAMES.index(self.etype.name)
+                     if self.etype.name in TYPE_NAMES else -1)
+                self.etype = EYE_TYPES[TYPE_NAMES[(j + 1) % len(TYPE_NAMES)]]
+                # switch to the type's own theme unless the user pinned a color
+                if not self.theme_pinned and self.caps.colors and self.theme:
+                    self.theme = self.etype.theme or "green"
+                    self.term.color_table = build_color_table(
+                        self.caps.colors, self.theme, self.caps.legacy_conhost)
+                redraw = True
             elif k == "r":
                 order = [m for m in ("braille", "blocks", "ascii")
                          if m == "ascii" or (m == "blocks" and self.caps.blocks)
@@ -1912,29 +2157,29 @@ class App(object):
                 redraw = True
         return redraw
 
-    # -- dongu -------------------------------------------------------------
+    # -- loop -----------------------------------------------------------------
     def run(self):
         self.setup()
         st = self.state
         opts = self.opts
         cols, rows = terminal_size()
-        lay = compute_layout(cols, rows, opts)
+        lay = compute_layout(cols, rows, opts, self.etype)
         last = time.monotonic()
         last_change = last
         next_size_poll = last
         frame_min = 1.0 / opts.fps
         next_frame = last
-        hard_next = last          # fps tavani: bundan once asla cizme
+        hard_next = last          # fps ceiling: never draw before this
         small_msg = None
 
         while not st.quit:
             now = time.monotonic()
             if now < hard_next:
-                # fps tavanina kadar kisa uyku (girdi bayragi KORUNUR)
+                # short sleep up to the fps ceiling (the input flag is PRESERVED)
                 time.sleep(min(hard_next - now, 0.05))
                 continue
             if now < next_frame and not st.wake.is_set():
-                # bosta: uzun bekle ama girdi gelirse ANINDA uyan
+                # idle: wait long, but wake up INSTANTLY when input arrives
                 st.wake.wait(min(next_frame - now, 0.2))
                 continue
             st.wake.clear()
@@ -1950,14 +2195,14 @@ class App(object):
             elif st.hold_capable:
                 self.eyes.apply_events((), down, True)
 
-            # yeniden boyutlandirma (SIGWINCH / konsol olayi / periyodik yoklama)
+            # resize (SIGWINCH / console event / periodic poll)
             if st.resized or now >= next_size_poll or forced:
                 st.resized = False
                 next_size_poll = now + 0.4
                 nc, nr = terminal_size()
                 if (nc, nr) != (cols, rows) or forced:
                     cols, rows = nc, nr
-                    lay = compute_layout(cols, rows, opts)
+                    lay = compute_layout(cols, rows, opts, self.etype)
                     self.screen.resize(cols, rows)
                     small_msg = None
                     last_change = now
@@ -1965,7 +2210,7 @@ class App(object):
             self.screen.resize(cols, rows)
 
             if not lay.ok:
-                msg = "terminali buyut - gozler sigmiyor (%dx%d)" % (cols, rows)
+                msg = "enlarge the terminal - the eyes do not fit (%dx%d)" % (cols, rows)
                 if msg != small_msg:
                     self.screen.begin()
                     self.screen.text(max(0, (cols - len(msg)) // 2),
@@ -1975,7 +2220,7 @@ class App(object):
                 next_frame = now + 0.25
                 continue
 
-            raster = make_raster(lay, self.mode, self.colored)
+            raster = make_raster(lay, self.mode, self.colored, self.etype)
             centers = eye_centers(lay, raster)
             use_mouse = mouse if (self.mouse_on and mouse is not None) else None
             changed = self.eyes.update(dt, now, raster, centers, use_mouse)
@@ -1984,11 +2229,12 @@ class App(object):
 
             draw(self.screen, lay, raster, self.eyes)
             if lay.hint_y >= 0:
-                h = hint_text(self.caps, self.mouse_on, self.mode, self.theme)
+                h = hint_text(self.caps, self.mouse_on, self.mode,
+                              self.theme, self.etype)
                 self.screen.text(0, lay.hint_y, h[:cols], Z_HALO if self.colored else None)
             self.screen.flush()
 
-            # bos zamanda kare hizini dusur; girdi gelince ANINDA uyanilir
+            # lower the frame rate while idle; input wakes us up INSTANTLY
             idle = now - last_change
             interval = frame_min if idle < 0.6 else (1.0 / 20.0 if idle < 6.0 else 1.0 / 10.0)
             hard_next = now + frame_min
@@ -1998,15 +2244,16 @@ class App(object):
 
 
 # ============================================================================
-#  Yardimci kipler: --once / --diag / --bench
+#  Utility modes: --once / --diag / --bench
 # ============================================================================
 
 def render_static(opts, caps, mode, theme, cols, rows):
-    lay = compute_layout(cols, rows, opts)
+    et = EYE_TYPES.get(opts.etype or DEFAULT_TYPE, EYE_TYPES[DEFAULT_TYPE])
+    lay = compute_layout(cols, rows, opts, et)
     if not lay.ok:
         return None, None
     colored = bool(caps.colors and theme)
-    raster = EyeRaster(lay.eye_w, lay.eye_h, lay.brow_h, mode, colored)
+    raster = EyeRaster(lay.eye_w, lay.eye_h, lay.brow_h, mode, colored, et)
     eyes = Eyes(opts)
     lines = []
     grid = [[(" ", None)] * cols for _ in range(rows)]
@@ -2028,7 +2275,7 @@ def cmd_once(opts):
     cols, rows = terminal_size()
     lines, lay = render_static(opts, caps, mode, None, cols, rows)
     if lines is None:
-        print("terminal cok kucuk (%dx%d)" % (cols, rows))
+        print("terminal too small (%dx%d)" % (cols, rows))
         return 1
     out = "\n".join(lines).strip("\n")
     try:
@@ -2041,39 +2288,41 @@ def cmd_once(opts):
 def cmd_diag(opts):
     caps = detect_caps(opts)
     mode = pick_mode(opts, caps)
+    et = EYE_TYPES.get(opts.etype or DEFAULT_TYPE, EYE_TYPES[DEFAULT_TYPE])
     cols, rows = terminal_size()
-    lay = compute_layout(cols, rows, opts)
-    col_name = {0: "yok", 16: "16 renk", 256: "256 renk",
+    lay = compute_layout(cols, rows, opts, et)
+    col_name = {0: "none", 16: "16 colors", 256: "256 colors",
                 1 << 24: "truecolor (24-bit)"}.get(caps.colors, str(caps.colors))
     rowsout = [
-        ("eyes.py surumu", VERSION),
+        ("eyes.py version", VERSION),
         ("python", "%d.%d.%d" % sys.version_info[:3]),
         ("platform", "windows" if IS_WIN else sys.platform),
         ("TERM", caps.term or "-"),
         ("TERM_PROGRAM", caps.term_program or "-"),
         ("COLORTERM", caps.colorterm or "-"),
-        ("Windows Terminal", "evet" if caps.wt else "hayir"),
-        ("tmux/screen", "evet" if caps.inside_mux else "hayir"),
-        ("SSH", "evet" if caps.ssh else "hayir"),
-        ("stdout tty", "evet" if caps.stdout_tty else "hayir"),
-        ("stdin tty", "evet" if caps.stdin_tty else "hayir"),
-        ("konsol API (win)", "evet" if caps.win_console else "hayir"),
-        ("ANSI/VT", "acik" if caps.vt else "KAPALI (dogrudan konsol API)"),
-        ("renk", col_name),
-        ("unicode", "evet" if caps.unicode else "hayir"),
-        ("braille", "evet" if caps.braille else "hayir"),
-        ("blok karakter", "evet" if caps.blocks else "hayir"),
-        ("fare", "evet" if caps.mouse else "hayir"),
-        ("terminal boyutu", "%dx%d" % (cols, rows)),
-        ("secilen mod", mode),
-        ("yerlesim", ("%s  goz=%dx%d kas=%d" % (lay.plan, lay.eye_w, lay.eye_h, lay.brow_h))
-         if lay.ok else "SIGMIYOR - terminali buyut"),
+        ("Windows Terminal", "yes" if caps.wt else "no"),
+        ("tmux/screen", "yes" if caps.inside_mux else "no"),
+        ("SSH", "yes" if caps.ssh else "no"),
+        ("stdout tty", "yes" if caps.stdout_tty else "no"),
+        ("stdin tty", "yes" if caps.stdin_tty else "no"),
+        ("console API (win)", "yes" if caps.win_console else "no"),
+        ("ANSI/VT", "on" if caps.vt else "OFF (direct console API)"),
+        ("color", col_name),
+        ("unicode", "yes" if caps.unicode else "no"),
+        ("braille", "yes" if caps.braille else "no"),
+        ("block glyphs", "yes" if caps.blocks else "no"),
+        ("mouse", "yes" if caps.mouse else "no"),
+        ("terminal size", "%dx%d" % (cols, rows)),
+        ("selected mode", mode),
+        ("eye type", "%s - %s" % (et.name, et.label)),
+        ("layout", ("%s  eye=%dx%d brow=%d" % (lay.plan, lay.eye_w, lay.eye_h, lay.brow_h))
+         if lay.ok else "DOES NOT FIT - enlarge the terminal"),
     ]
-    print("\n\U0001F441  TERMINAL EYES - teshis\n")
+    print("\n\U0001F441  TERMINAL EYES - diagnostics\n")
     for k, v in rowsout:
         print("  %-18s %s" % (k, v))
     if caps.notes:
-        print("\n  notlar:")
+        print("\n  notes:")
         for nline in caps.notes:
             print("    - " + nline)
     print("")
@@ -2083,13 +2332,14 @@ def cmd_diag(opts):
 def cmd_bench(opts):
     caps = detect_caps(opts)
     mode = pick_mode(opts, caps)
+    et = EYE_TYPES.get(opts.etype or DEFAULT_TYPE, EYE_TYPES[DEFAULT_TYPE])
     cols, rows = terminal_size()
-    lay = compute_layout(cols, rows, opts)
+    lay = compute_layout(cols, rows, opts, et)
     if not lay.ok:
-        print("terminal cok kucuk")
+        print("terminal too small")
         return 1
     for colored in (False, True):
-        r = EyeRaster(lay.eye_w, lay.eye_h, lay.brow_h, mode, colored)
+        r = EyeRaster(lay.eye_w, lay.eye_h, lay.brow_h, mode, colored, et)
         n = 200
         t0 = time.perf_counter()
         for i in range(n):
@@ -2101,8 +2351,19 @@ def cmd_bench(opts):
         for i in range(n):
             r.render(0.0, 0.0, 0.0, 0.0, 0)
         dtc = (time.perf_counter() - t1) / n
-        print("mod=%-8s renk=%-5s  onbelleksiz %6.2f ms  onbellekli %6.3f ms"
-              % (mode, colored, dt * 1000, dtc * 1000))
+        print("type=%-7s mode=%-8s color=%-5s  uncached %6.2f ms  cached %6.3f ms"
+              % (et.name, mode, colored, dt * 1000, dtc * 1000))
+    return 0
+
+
+def cmd_list_types():
+    print("\n\U0001F441  eye types\n")
+    for name in TYPE_NAMES:
+        et = EYE_TYPES[name]
+        mark = "  (default)" if name == DEFAULT_TYPE else ""
+        print("  %-8s %s%s" % (name, et.label, mark))
+    print("\n  usage:  python eyes.py --type <name>")
+    print("  press 't' while running to switch to the next type\n")
     return 0
 
 
@@ -2115,6 +2376,8 @@ def main(argv=None):
         except UnicodeEncodeError:
             print(USAGE.encode("ascii", "replace").decode("ascii"))
         return 0
+    if opts.list_types:
+        return cmd_list_types()
     if opts.diag:
         return cmd_diag(opts)
     if opts.bench:
